@@ -2,194 +2,268 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OMDA — Developer Permissions</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OMDA | Painel Administrativo</title>
 
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
 
-<style>
-body{background:#101114;color:#e5e7eb;font-family:Inter,Arial,sans-serif}
-.panel{background:#191b20;border:1px solid #292c33;border-radius:14px}
-.field{background:#101216;border:1px solid #30343d;border-radius:8px;padding:10px;width:100%;color:#fff}
-.field:focus{outline:1px solid #8994ed}
-.btn{padding:9px 14px;border-radius:8px;font-size:13px;font-weight:600}
-.btn-primary{background:#5864be;color:white}
-.btn-secondary{background:#292d36;color:#ddd}
-.btn-danger{background:#7f2929;color:white}
-.permission{display:flex;align-items:center;gap:9px;padding:8px 0;font-size:13px}
-.permission input{accent-color:#8994ed;width:16px;height:16px}
-</style>
+    <style>
+        body {
+            background: #111214;
+            color: #e5e7eb;
+            font-family: Arial, sans-serif;
+        }
+
+        input, select {
+            background: #202124;
+            border: 1px solid #36383d;
+            color: white;
+            border-radius: 8px;
+            padding: 10px;
+            width: 100%;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        .panel {
+            background: #191a1e;
+            border: 1px solid #303238;
+            border-radius: 12px;
+        }
+
+        .btn {
+            padding: 10px 14px;
+            border-radius: 8px;
+            background: #5864be;
+            color: white;
+        }
+
+        .btn:hover {
+            background: #6975d0;
+        }
+
+        .btn-secondary {
+            padding: 9px 13px;
+            border-radius: 8px;
+            background: #303238;
+            color: white;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        td, th {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #303238;
+        }
+
+        .status-active { color: #4ade80; }
+        .status-inactive { color: #f87171; }
+    </style>
 </head>
 
-<body class="min-h-screen p-4 md:p-8">
-
-<main class="max-w-6xl mx-auto space-y-6">
-
-<header class="flex flex-wrap items-center justify-between gap-4">
-    <div>
-        <p class="text-xs uppercase tracking-widest text-indigo-400">OMDA / Developer</p>
-        <h1 class="text-2xl font-bold">Controle de permissões</h1>
-        <p class="text-sm text-zinc-500 mt-1">Gerenciamento de acesso dos usuários</p>
-    </div>
-    <div class="text-right">
-        <div id="connection" class="text-xs text-zinc-500">Conectando...</div>
-        <div id="developerEmail" class="text-xs text-zinc-400 mt-1"></div>
-    </div>
-</header>
+<body class="min-h-screen">
 
 <!-- LOGIN -->
-<section id="loginPanel" class="panel max-w-md mx-auto p-6 space-y-4 hidden">
-    <h2 class="font-semibold text-lg">Acesso do desenvolvedor</h2>
+<section id="loginScreen" class="min-h-screen flex items-center justify-center p-5">
+    <div class="panel w-full max-w-md p-8">
 
-    <input id="loginEmail" type="email" class="field" placeholder="E-mail">
-    <input id="loginPassword" type="password" class="field" placeholder="Senha">
+        <div class="text-center mb-8">
+            <div class="text-3xl font-bold tracking-widest">OMDA</div>
+            <p class="text-gray-400 text-sm mt-2">Painel administrativo externo</p>
+        </div>
 
-    <button id="loginBtn" class="btn btn-primary w-full">Entrar</button>
-    <p id="loginMessage" class="text-sm text-red-400"></p>
+        <form id="loginForm" class="space-y-4">
+            <div>
+                <label class="text-sm text-gray-400">E-mail</label>
+                <input id="loginEmail" type="email" required>
+            </div>
+
+            <div>
+                <label class="text-sm text-gray-400">Senha</label>
+                <input id="loginPassword" type="password" required>
+            </div>
+
+            <button class="btn w-full" type="submit">
+                Entrar
+            </button>
+
+            <p id="loginMessage" class="text-sm text-red-400"></p>
+        </form>
+    </div>
 </section>
 
 <!-- PAINEL -->
-<div id="adminPanel" class="hidden space-y-5">
+<section id="adminScreen" class="hidden">
 
-    <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="panel p-4">
-            <p class="text-xs text-zinc-500">Usuários</p>
-            <strong id="totalUsers" class="text-2xl">0</strong>
-        </div>
-        <div class="panel p-4">
-            <p class="text-xs text-zinc-500">Ativos</p>
-            <strong id="activeUsers" class="text-2xl">0</strong>
-        </div>
-        <div class="panel p-4">
-            <p class="text-xs text-zinc-500">Inativos</p>
-            <strong id="inactiveUsers" class="text-2xl">0</strong>
-        </div>
-        <div class="panel p-4">
-            <p class="text-xs text-zinc-500">Personalizados</p>
-            <strong id="customUsers" class="text-2xl">0</strong>
-        </div>
-    </section>
-
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-
-        <!-- LISTA -->
-        <div class="panel p-4 space-y-4">
-            <div class="flex items-center justify-between">
-                <h2 class="font-semibold">Usuários</h2>
-                <button id="reloadBtn" class="btn btn-secondary">Atualizar</button>
+    <header class="border-b border-gray-800 p-5">
+        <div class="max-w-7xl mx-auto flex justify-between items-center gap-4">
+            <div>
+                <h1 class="text-xl font-bold">OMDA / ADMIN</h1>
+                <p class="text-xs text-gray-400">Gerenciamento de usuários e permissões</p>
             </div>
 
-            <input id="searchUser" class="field" placeholder="Buscar nome, e-mail ou UID">
+            <button id="logoutButton" class="btn-secondary">
+                Sair
+            </button>
+        </div>
+    </header>
 
-            <div id="userList" class="space-y-2 max-h-[650px] overflow-y-auto">
-                <p class="text-sm text-zinc-500">Carregando usuários...</p>
+    <main class="max-w-7xl mx-auto p-5 space-y-6">
+
+        <div class="flex justify-between items-center">
+            <div>
+                <h2 class="text-xl font-semibold">Usuários</h2>
+                <p class="text-sm text-gray-400">Cadastro e controle de acesso</p>
             </div>
+
+            <button id="reloadUsers" class="btn-secondary">
+                Atualizar
+            </button>
         </div>
 
-        <!-- EDITOR -->
-        <div class="lg:col-span-2 panel p-5 space-y-5">
+        <!-- PERMISSÕES -->
+        <section class="panel p-5 space-y-4">
 
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <h2 class="font-semibold text-lg">Permissões</h2>
-                    <p class="text-xs text-zinc-500">Selecione um usuário para editar</p>
-                </div>
-                <span id="editStatus" class="text-xs text-zinc-500">Nenhum selecionado</span>
+            <div>
+                <h2 class="font-semibold text-lg">Permissões por função</h2>
+                <p class="text-sm text-gray-400">
+                    Defina quais funções podem acessar a área de desenvolvedor.
+                </p>
             </div>
 
-            <div id="editor" class="hidden space-y-5">
-
-                <div class="grid md:grid-cols-2 gap-3">
-                    <div>
-                        <label class="text-xs text-zinc-500">Nome</label>
-                        <input id="editName" class="field mt-1" disabled>
-                    </div>
-                    <div>
-                        <label class="text-xs text-zinc-500">E-mail</label>
-                        <input id="editEmail" class="field mt-1" disabled>
-                    </div>
-                    <div>
-                        <label class="text-xs text-zinc-500">UID</label>
-                        <input id="editUid" class="field mt-1" disabled>
-                    </div>
-                    <div>
-                        <label class="text-xs text-zinc-500">Função</label>
-                        <select id="editRole" class="field mt-1">
-                            <option value="user">User</option>
-                            <option value="tester">Tester</option>
-                            <option value="ops">Ops</option>
-                            <option value="adm">Adm</option>
-                            <option value="admin">Admin</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="flex items-center justify-between border-t border-zinc-800 pt-4">
-                    <h3 class="font-semibold">Páginas</h3>
-                    <button class="text-xs text-indigo-400" id="allPages">Marcar todas</button>
-                </div>
-
-                <div id="pagePermissions" class="grid grid-cols-2 md:grid-cols-3 gap-x-4"></div>
-
-                <div class="border-t border-zinc-800 pt-4 flex items-center justify-between">
-                    <h3 class="font-semibold">Ações</h3>
-                    <button class="text-xs text-indigo-400" id="allActions">Marcar todas</button>
-                </div>
-
-                <div id="actionPermissions" class="grid grid-cols-2 md:grid-cols-3 gap-x-4"></div>
-
-                <div class="border-t border-zinc-800 pt-4 flex flex-wrap gap-2">
-                    <button id="saveBtn" class="btn btn-primary">Salvar permissões</button>
-                    <button id="resetBtn" class="btn btn-secondary">Restaurar padrão</button>
-                    <button id="closeBtn" class="btn btn-secondary">Fechar</button>
-                </div>
-
-                <p id="editorMessage" class="text-sm text-zinc-400"></p>
+            <div id="permissionRoles" class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <p class="text-sm text-gray-500">Carregando permissões...</p>
             </div>
 
-            <div id="emptyEditor" class="py-16 text-center text-sm text-zinc-500">
-                Selecione um usuário na lista.
+            <button id="savePermissions" class="btn">
+                Salvar permissões
+            </button>
+
+            <p id="permissionMessage" class="text-sm"></p>
+        </section>
+
+        <!-- TABELA -->
+        <section class="panel overflow-hidden">
+
+            <div class="p-5 border-b border-gray-800">
+                <h2 class="font-semibold">Lista de usuários</h2>
+                <p id="userCount" class="text-xs text-gray-400 mt-1">0 usuários</p>
             </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-900 text-gray-400">
+                        <tr>
+                            <th>Usuário</th>
+                            <th>E-mail</th>
+                            <th>Função</th>
+                            <th>Downloads</th>
+                            <th>Status</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="usersList">
+                        <tr>
+                            <td colspan="6" class="text-center text-gray-500">
+                                Aguardando...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <p id="globalMessage" class="text-sm"></p>
+
+    </main>
+</section>
+
+<!-- MODAL -->
+<div id="editModal" class="hidden fixed inset-0 bg-black/80 z-50 items-center justify-center p-4">
+
+    <div class="panel w-full max-w-lg p-6 space-y-4">
+
+        <div class="flex justify-between items-center">
+            <h2 class="text-lg font-semibold">Editar usuário</h2>
+            <button id="closeModal" class="text-gray-400 text-xl">×</button>
         </div>
-    </section>
 
-    <footer class="flex justify-end">
-        <button id="logoutBtn" class="btn btn-secondary">Sair</button>
-    </footer>
+        <input id="editUid" type="hidden">
+
+        <div>
+            <label class="text-sm text-gray-400">Nome</label>
+            <input id="editName">
+        </div>
+
+        <div>
+            <label class="text-sm text-gray-400">E-mail (cadastro)</label>
+            <input id="editEmail" type="email">
+        </div>
+
+        <div>
+            <label class="text-sm text-gray-400">Função</label>
+            <select id="editRole">
+                <option value="user">user</option>
+                <option value="uploader">uploader</option>
+                <option value="tester">tester</option>
+                <option value="admin">admin</option>
+                <option value="sysops">sysops</option>
+            </select>
+        </div>
+
+        <label class="flex items-center gap-3">
+            <input id="editActive" type="checkbox" class="w-4">
+            Usuário ativo
+        </label>
+
+        <div class="flex justify-end gap-3 pt-3">
+            <button id="cancelEdit" class="btn-secondary">Cancelar</button>
+            <button id="saveEdit" class="btn">Salvar</button>
+        </div>
+
+    </div>
 </div>
 
-<div id="globalMessage" class="text-sm text-center text-zinc-500"></div>
-
-</main>
-
+<!-- FIREBASE E APLICAÇÃO -->
 <script type="module">
 
-import {
-    initializeApp,
-    getApps,
-    getApp
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { initializeApp, getApps } from
+"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 
 import {
     getAuth,
     signInWithEmailAndPassword,
-    onAuthStateChanged,
-    signOut
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    signOut,
+    onAuthStateChanged
+} from
+"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 import {
     getFirestore,
     collection,
-    getDocs,
     doc,
-    updateDoc
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    getDoc,
+    getDocs,
+    updateDoc,
+    setDoc,
+    serverTimestamp
+} from
+"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-/* FIREBASE OMDA */
+/* =========================================
+   FIREBASE
+========================================= */
+
 const firebaseConfig = {
-    apiKey: "AIzaSyCUdvLKNzNyqmhRuPGl3OW16QDK4G8j2-A",
+    apiKey: "AIzaSyCUdvLKNzNyqhRuPGl3OW16QDK4G8j2-A",
     authDomain: "engineomda.firebaseapp.com",
     projectId: "engineomda",
     storageBucket: "engineomda.firebasestorage.app",
@@ -197,380 +271,429 @@ const firebaseConfig = {
     appId: "1:151196305319:web:f146670c5edc4cd0339882"
 };
 
-const app = getApps().length
-    ? getApp()
-    : initializeApp(firebaseConfig);
+const app = getApps().find(
+    item => item.options.projectId === firebaseConfig.projectId
+) || initializeApp(firebaseConfig);
 
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-/* CONFIGURAÇÃO */
-const pages = [
-    "home", "fansubs", "torrents", "recentes",
-    "mangas", "conquistas", "crc", "forum",
-    "regras", "faq", "top10", "tracker-stats",
-    "bank", "invite", "teams-view", "forums",
-    "memberlist", "staff", "propagandas", "wiki",
-    "uploads", "usuarios", "superchat", "perfil", "detalhe"
+/* =========================================
+   CONFIGURAÇÕES
+========================================= */
+
+const USERS = "users";
+const PERMISSION_ID = "__role_permissions__";
+
+const ROLES = [
+    "user",
+    "uploader",
+    "tester",
+    "admin",
+    "sysops"
 ];
 
-const actions = [
-    "upload",
-    "editTorrent",
-    "deleteTorrent",
-    "moderate",
-    "manageUsers",
-    "managePermissions"
-];
-
-const roleDefaults = {
-    user: {
-        pages: ["home", "torrents", "perfil"],
-        actions: []
-    },
-    tester: {
-        pages: ["home", "torrents", "perfil", "recentes"],
-        actions: []
-    },
-    ops: {
-        pages: [...pages],
-        actions: ["upload", "editTorrent", "moderate"]
-    },
-    adm: {
-        pages: ["home", "torrents", "perfil"],
-        actions: []
-    },
-    admin: {
-        pages: [...pages],
-        actions: [...actions]
-    }
+const DEFAULT_PERMISSIONS = {
+    developer: ["tester"]
 };
 
-let users = [];
-let selectedUser = null;
+let currentUser = null;
+let currentUserData = null;
+let permissions = { ...DEFAULT_PERMISSIONS };
+let editingUid = null;
 
-/* ELEMENTOS */
+/* =========================================
+   ELEMENTOS
+========================================= */
+
 const $ = id => document.getElementById(id);
 
-const loginPanel = $("loginPanel");
-const adminPanel = $("adminPanel");
-const editor = $("editor");
-const emptyEditor = $("emptyEditor");
-
-/* SEGURANÇA DE INTERFACE */
-function showMessage(message, error = false) {
-    $("globalMessage").textContent = message;
-    $("globalMessage").className =
-        "text-sm text-center " + (error ? "text-red-400" : "text-zinc-400");
+function message(id, text, error = false) {
+    $(id).textContent = text;
+    $(id).className = error
+        ? "text-sm text-red-400"
+        : "text-sm text-green-400";
 }
 
-/* LOGIN */
-$("loginBtn").addEventListener("click", async () => {
-    const email = $("loginEmail").value.trim();
-    const password = $("loginPassword").value;
+function escapeHTML(value = "") {
+    return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
 
-    if (!email || !password) {
-        $("loginMessage").textContent = "Informe e-mail e senha.";
-        return;
-    }
+function isAdmin() {
+    return ["admin", "sysops"].includes(currentUserData?.role);
+}
+
+/* =========================================
+   LOGIN
+========================================= */
+
+$("loginForm").addEventListener("submit", async event => {
+    event.preventDefault();
+
+    message("loginMessage", "Entrando...");
 
     try {
-        await signInWithEmailAndPassword(auth, email, password);
-        $("loginMessage").textContent = "";
+        await signInWithEmailAndPassword(
+            auth,
+            $("loginEmail").value.trim(),
+            $("loginPassword").value
+        );
+
     } catch (error) {
-        $("loginMessage").textContent = "Falha no acesso: " + error.message;
+        console.error(error);
+        message("loginMessage", "Falha no login: " + error.message, true);
     }
 });
 
-/* AUTENTICAÇÃO E VERIFICAÇÃO DE FUNÇÃO */
+$("logoutButton").addEventListener("click", () => signOut(auth));
+
+/* =========================================
+   AUTENTICAÇÃO E AUTORIZAÇÃO
+========================================= */
+
 onAuthStateChanged(auth, async user => {
-    loginPanel.classList.add("hidden");
-    adminPanel.classList.add("hidden");
+
+    currentUser = user;
 
     if (!user) {
-        loginPanel.classList.remove("hidden");
-        $("connection").textContent = "Desconectado";
-        $("developerEmail").textContent = "";
+        currentUserData = null;
+        $("loginScreen").classList.remove("hidden");
+        $("adminScreen").classList.add("hidden");
         return;
     }
 
     try {
-        const userRef = doc(db, "users", user.uid);
-        const { getDoc } = await import(
-            "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"
+        const userSnapshot = await getDoc(
+            doc(db, USERS, user.uid)
         );
-        const userSnap = await getDoc(userRef);
 
-        if (!userSnap.exists()) {
-            await signOut(auth);
-            showMessage("Usuário não encontrado no OMDA.", true);
-            return;
+        if (!userSnapshot.exists()) {
+            throw new Error("Perfil não encontrado no Firestore.");
         }
 
-        const profile = userSnap.data();
-        const role = profile.role;
+        currentUserData = userSnapshot.data();
 
-        if (!["admin", "adm"].includes(role)) {
-            await signOut(auth);
-            showMessage("Acesso restrito ao administrador.", true);
-            return;
+        if (
+            !["admin", "sysops"].includes(currentUserData.role) ||
+            currentUserData.active !== true
+        ) {
+            throw new Error("Acesso não autorizado.");
         }
 
-        $("connection").textContent = "Firebase conectado";
-        $("developerEmail").textContent = user.email || "";
-        adminPanel.classList.remove("hidden");
+        $("loginScreen").classList.add("hidden");
+        $("adminScreen").classList.remove("hidden");
+
+        await Promise.all([
+            loadUsers(),
+            loadPermissions()
+        ]);
+
+    } catch (error) {
+        console.error(error);
+
+        $("loginScreen").classList.remove("hidden");
+        $("adminScreen").classList.add("hidden");
+
+        $("loginMessage").textContent = error.message;
+
+        await signOut(auth);
+    }
+});
+
+/* =========================================
+   CARREGAR USUÁRIOS
+========================================= */
+
+async function loadUsers() {
+
+    if (!isAdmin()) return;
+
+    const tbody = $("usersList");
+
+    tbody.innerHTML = `
+        <tr>
+            <td colspan="6" class="text-center text-gray-500">
+                Carregando usuários...
+            </td>
+        </tr>
+    `;
+
+    try {
+        const snapshot = await getDocs(collection(db, USERS));
+
+        tbody.innerHTML = "";
+
+        let count = 0;
+
+        snapshot.forEach(userDoc => {
+
+            if (userDoc.id === PERMISSION_ID) return;
+
+            count++;
+
+            const user = userDoc.data();
+            const uid = userDoc.id;
+            const active = user.active === true;
+
+            tbody.insertAdjacentHTML("beforeend", `
+                <tr>
+                    <td>${escapeHTML(user.name || "Sem nome")}</td>
+                    <td>${escapeHTML(user.email || "-")}</td>
+                    <td>${escapeHTML(user.role || "user")}</td>
+                    <td>${Number(user.downloads || 0)}</td>
+
+                    <td class="${active ? "status-active" : "status-inactive"}">
+                        ${active ? "Ativo" : "Inativo"}
+                    </td>
+
+                    <td class="whitespace-nowrap">
+                        <button
+                            class="text-blue-400 mr-3"
+                            data-edit="${escapeHTML(uid)}">
+                            Editar
+                        </button>
+
+                        <button
+                            class="${active ? "text-red-400" : "text-green-400"}"
+                            data-toggle="${escapeHTML(uid)}"
+                            data-active="${active}">
+                            ${active ? "Desativar" : "Ativar"}
+                        </button>
+                    </td>
+                </tr>
+            `);
+        });
+
+        $("userCount").textContent = `${count} usuários`;
+
+        if (!count) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center text-gray-500">
+                        Nenhum usuário encontrado.
+                    </td>
+                </tr>
+            `;
+        }
+
+    } catch (error) {
+        console.error(error);
+        message("globalMessage", "Erro ao carregar usuários.", true);
+    }
+}
+
+/* =========================================
+   EDITAR USUÁRIO
+========================================= */
+
+async function editUser(uid) {
+
+    try {
+        const snapshot = await getDoc(doc(db, USERS, uid));
+
+        if (!snapshot.exists()) return;
+
+        const user = snapshot.data();
+
+        editingUid = uid;
+
+        $("editUid").value = uid;
+        $("editName").value = user.name || "";
+        $("editEmail").value = user.email || "";
+        $("editRole").value = user.role || "user";
+        $("editActive").checked = user.active === true;
+
+        $("editModal").classList.remove("hidden");
+        $("editModal").classList.add("flex");
+
+    } catch (error) {
+        console.error(error);
+        message("globalMessage", "Erro ao abrir usuário.", true);
+    }
+}
+
+function closeModal() {
+    $("editModal").classList.add("hidden");
+    $("editModal").classList.remove("flex");
+    editingUid = null;
+}
+
+$("closeModal").addEventListener("click", closeModal);
+$("cancelEdit").addEventListener("click", closeModal);
+
+/* =========================================
+   SALVAR USUÁRIO
+========================================= */
+
+$("saveEdit").addEventListener("click", async () => {
+
+    if (!isAdmin() || !editingUid) return;
+
+    const name = $("editName").value.trim();
+    const email = $("editEmail").value.trim();
+    const role = $("editRole").value;
+    const active = $("editActive").checked;
+
+    if (!name || !email || !ROLES.includes(role)) {
+        message("globalMessage", "Preencha os campos corretamente.", true);
+        return;
+    }
+
+    try {
+        await updateDoc(doc(db, USERS, editingUid), {
+            name,
+            email,
+            role,
+            active
+        });
+
+        closeModal();
+        await loadUsers();
+
+        message("globalMessage", "Usuário atualizado.");
+
+    } catch (error) {
+        console.error(error);
+        message("globalMessage", "Erro ao atualizar usuário.", true);
+    }
+});
+
+/* =========================================
+   ATIVAR / DESATIVAR
+========================================= */
+
+$("usersList").addEventListener("click", async event => {
+
+    const editButton = event.target.closest("[data-edit]");
+
+    if (editButton) {
+        await editUser(editButton.dataset.edit);
+        return;
+    }
+
+    const toggleButton = event.target.closest("[data-toggle]");
+
+    if (!toggleButton || !isAdmin()) return;
+
+    const uid = toggleButton.dataset.toggle;
+    const active = toggleButton.dataset.active === "true";
+
+    try {
+        await updateDoc(doc(db, USERS, uid), {
+            active: !active
+        });
 
         await loadUsers();
 
     } catch (error) {
         console.error(error);
-        showMessage("Erro ao validar acesso: " + error.message, true);
-        await signOut(auth);
+        message("globalMessage", "Erro ao alterar status.", true);
     }
 });
 
-/* CARREGAR USUÁRIOS */
-async function loadUsers() {
-    showMessage("Carregando usuários...");
+/* =========================================
+   CARREGAR PERMISSÕES
+========================================= */
+
+async function loadPermissions() {
 
     try {
-        const snapshot = await getDocs(collection(db, "users"));
-
-        users = snapshot.docs.map(item => ({
-            uid: item.id,
-            ...item.data()
-        }));
-
-        renderUsers();
-        updateStats();
-        showMessage("Usuários carregados.");
-
-    } catch (error) {
-        console.error(error);
-        showMessage("Erro ao carregar usuários: " + error.message, true);
-    }
-}
-
-/* ESTATÍSTICAS */
-function updateStats() {
-    $("totalUsers").textContent = users.length;
-
-    $("activeUsers").textContent =
-        users.filter(u => u.active !== false).length;
-
-    $("inactiveUsers").textContent =
-        users.filter(u => u.active === false).length;
-
-    $("customUsers").textContent =
-        users.filter(u => u.permissions).length;
-}
-
-/* LISTA */
-function renderUsers() {
-    const search = $("searchUser").value.toLowerCase();
-
-    const filtered = users.filter(user => {
-        return [
-            user.name,
-            user.email,
-            user.uid
-        ].some(value => String(value || "").toLowerCase().includes(search));
-    });
-
-    $("userList").innerHTML = "";
-
-    if (!filtered.length) {
-        $("userList").innerHTML =
-            '<p class="text-sm text-zinc-500 py-4">Nenhum usuário encontrado.</p>';
-        return;
-    }
-
-    filtered.forEach(user => {
-        const button = document.createElement("button");
-
-        button.type = "button";
-        button.className =
-            "w-full text-left rounded-lg p-3 border border-zinc-800 hover:border-indigo-500 transition " +
-            (selectedUser?.uid === user.uid ? "border-indigo-500 bg-indigo-500/10" : "");
-
-        const name = document.createElement("strong");
-        name.className = "block text-sm";
-        name.textContent = user.name || "Sem nome";
-
-        const email = document.createElement("span");
-        email.className = "block text-xs text-zinc-500 mt-1";
-        email.textContent = user.email || user.uid;
-
-        const role = document.createElement("span");
-        role.className = "inline-block mt-2 text-[10px] uppercase text-indigo-300";
-        role.textContent = user.role || "user";
-
-        button.append(name, email, role);
-        button.addEventListener("click", () => selectUser(user));
-
-        $("userList").appendChild(button);
-    });
-}
-
-/* ESTADOS DE PERMISSÃO */
-function renderChecks(containerId, items, selected) {
-    const container = $(containerId);
-    container.innerHTML = "";
-
-    items.forEach(item => {
-        const label = document.createElement("label");
-        label.className = "permission";
-
-        const input = document.createElement("input");
-        input.type = "checkbox";
-        input.value = item;
-        input.checked = selected.includes(item);
-
-        const span = document.createElement("span");
-        span.textContent = item;
-
-        label.append(input, span);
-        container.appendChild(label);
-    });
-}
-
-function readChecks(containerId) {
-    return [...$(containerId).querySelectorAll("input:checked")]
-        .map(input => input.value);
-}
-
-/* SELECIONAR USUÁRIO */
-function selectUser(user) {
-    selectedUser = user;
-
-    $("editName").value = user.name || "";
-    $("editEmail").value = user.email || "";
-    $("editUid").value = user.uid;
-    $("editRole").value = user.role || "user";
-
-    const defaults = roleDefaults[user.role] || roleDefaults.user;
-    const permissions = user.permissions || {};
-
-    const selectedPages = permissions.pages
-        ? Object.keys(permissions.pages).filter(key => permissions.pages[key] === true)
-        : defaults.pages;
-
-    const selectedActions = permissions.actions
-        ? Object.keys(permissions.actions).filter(key => permissions.actions[key] === true)
-        : defaults.actions;
-
-    renderChecks("pagePermissions", pages, selectedPages);
-    renderChecks("actionPermissions", actions, selectedActions);
-
-    editor.classList.remove("hidden");
-    emptyEditor.classList.add("hidden");
-
-    $("editStatus").textContent = "Editando usuário";
-    $("editorMessage").textContent = "";
-
-    renderUsers();
-}
-
-/* ALTERAR FUNÇÃO */
-$("editRole").addEventListener("change", () => {
-    const defaults = roleDefaults[$("editRole").value] || roleDefaults.user;
-
-    renderChecks("pagePermissions", pages, defaults.pages);
-    renderChecks("actionPermissions", actions, defaults.actions);
-});
-
-/* MARCAR TODAS */
-$("allPages").addEventListener("click", () => {
-    $("pagePermissions").querySelectorAll("input")
-        .forEach(input => input.checked = true);
-});
-
-$("allActions").addEventListener("click", () => {
-    $("actionPermissions").querySelectorAll("input")
-        .forEach(input => input.checked = true);
-});
-
-/* SALVAR */
-$("saveBtn").addEventListener("click", async () => {
-    if (!selectedUser) return;
-
-    const role = $("editRole").value;
-
-    const permissions = {
-        pages: Object.fromEntries(
-            pages.map(page => [
-                page,
-                readChecks("pagePermissions").includes(page)
-            ])
-        ),
-        actions: Object.fromEntries(
-            actions.map(action => [
-                action,
-                readChecks("actionPermissions").includes(action)
-            ])
-        )
-    };
-
-    try {
-        $("saveBtn").disabled = true;
-        $("editorMessage").textContent = "Salvando...";
-
-        await updateDoc(
-            doc(db, "users", selectedUser.uid),
-            {
-                role,
-                permissions,
-                permissionsUpdatedAt: new Date()
-            }
+        const snapshot = await getDoc(
+            doc(db, USERS, PERMISSION_ID)
         );
 
-        selectedUser.role = role;
-        selectedUser.permissions = permissions;
+        permissions = {
+            ...DEFAULT_PERMISSIONS,
+            ...(snapshot.exists()
+                ? snapshot.data().permissions || {}
+                : {})
+        };
 
-        const index = users.findIndex(u => u.uid === selectedUser.uid);
-        if (index !== -1) users[index] = selectedUser;
-
-        updateStats();
-        renderUsers();
-
-        $("editorMessage").textContent = "Permissões salvas com sucesso.";
+        renderPermissions();
 
     } catch (error) {
         console.error(error);
-        $("editorMessage").textContent = "Erro ao salvar: " + error.message;
-    } finally {
-        $("saveBtn").disabled = false;
+        message("permissionMessage", "Erro ao carregar permissões.", true);
+    }
+}
+
+/* =========================================
+   RENDERIZAR PERMISSÕES
+========================================= */
+
+function renderPermissions() {
+
+    $("permissionRoles").innerHTML = ROLES.map(role => {
+
+        const checked = permissions.developer?.includes(role);
+
+        return `
+            <label class="flex items-center gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    class="w-4"
+                    value="${role}"
+                    data-permission-role
+                    ${checked ? "checked" : ""}
+                >
+                ${role}
+            </label>
+        `;
+
+    }).join("");
+}
+
+/* =========================================
+   SALVAR PERMISSÕES
+========================================= */
+
+$("savePermissions").addEventListener("click", async () => {
+
+    if (!isAdmin()) return;
+
+    const developerRoles = [
+        ...document.querySelectorAll("[data-permission-role]:checked")
+    ].map(input => input.value);
+
+    try {
+        await setDoc(
+            doc(db, USERS, PERMISSION_ID),
+            {
+                permissions: {
+                    ...permissions,
+                    developer: developerRoles
+                },
+                updatedAt: serverTimestamp(),
+                updatedBy: currentUser.uid
+            },
+            { merge: true }
+        );
+
+        permissions.developer = developerRoles;
+
+        message("permissionMessage", "Permissões salvas.");
+
+    } catch (error) {
+        console.error(error);
+        message("permissionMessage", "Erro ao salvar permissões.", true);
     }
 });
 
-/* RESTAURAR PADRÃO DA FUNÇÃO */
-$("resetBtn").addEventListener("click", () => {
-    if (!selectedUser) return;
+/* =========================================
+   BOTÕES
+========================================= */
 
-    const defaults = roleDefaults[$("editRole").value] || roleDefaults.user;
+$("reloadUsers").addEventListener("click", loadUsers);
 
-    renderChecks("pagePermissions", pages, defaults.pages);
-    renderChecks("actionPermissions", actions, defaults.actions);
-
-    $("editorMessage").textContent =
-        "Padrão carregado. Clique em salvar para aplicar.";
-});
-
-/* FECHAR EDITOR */
-$("closeBtn").addEventListener("click", () => {
-    selectedUser = null;
-    editor.classList.add("hidden");
-    emptyEditor.classList.remove("hidden");
-    $("editStatus").textContent = "Nenhum selecionado";
-    renderUsers();
-});
-
-/* BUSCA E ATUALIZAÇÃO */
-$("searchUser").addEventListener("input", renderUsers);
-$("reloadBtn").addEventListener("click", loadUsers);
-
-$("logoutBtn").addEventListener("click", () => signOut(auth));
+console.log("[OMDA] Painel administrativo carregado.");
 
 </script>
+
 </body>
 </html>
