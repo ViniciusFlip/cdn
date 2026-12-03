@@ -1,933 +1,544 @@
 
-// ======================================================
-// OMDA — USERS CRUD + ROLE PERMISSIONS
-// Serviço independente para todas as páginas
-// ======================================================
+/* =========================================================
+   OMDA - USER SERVICE
+   CRUD + PERMISSÕES POR ROLE
+   Firebase independente
+========================================================= */
+
+import { initializeApp, getApps } from
+    "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 
 import {
+    getAuth,
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+import {
+    getFirestore,
     collection,
-    getDocs,
     doc,
     getDoc,
+    getDocs,
     updateDoc,
     setDoc,
     onSnapshot,
     serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+/* =========================================================
+   FIREBASE CONFIG
+========================================================= */
 
-// Importa a configuração original do OMDA.
-// auth e db devem ser exportados por firebase/config.js.
-import {
-    auth,
-    db
-} from "https://omdafansubs.com.br/firebase/config.js";
+const firebaseConfig = {
+    apiKey: "AIzaSyCUdvLKNzNyqhRuPGl3OW16QDK4G8j2-A",
+    authDomain: "engineomda.firebaseapp.com",
+    projectId: "engineomda",
+    storageBucket: "engineomda.firebasestorage.app",
+    messagingSenderId: "151196305319",
+    appId: "1:151196305319:web:f146670c5edc4cd0339882"
+};
 
-(() => {
+const firebaseApp =
+    getApps().find(app => app.options.projectId === firebaseConfig.projectId)
+    || initializeApp(firebaseConfig);
 
-    "use strict";
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
 
-    // ==================================================
-    // CONFIGURAÇÕES
-    // ==================================================
+/* =========================================================
+   CONFIGURAÇÕES
+========================================================= */
 
-    const COLLECTION = "users";
-    const CONFIG_ID = "__role_permissions__";
+const COLLECTION_USERS = "users";
+const PERMISSION_DOC = "__role_permissions__";
 
-    const ROLES = [
-        "user",
-        "uploader",
-        "tester",
-        "admin",
-        "sysops"
-    ];
+const ROLES = [
+    "user",
+    "uploader",
+    "tester",
+    "admin",
+    "sysops"
+];
 
-    const DEFAULT_PERMISSIONS = {
-        developer: ["tester"]
-    };
+const DEFAULT_PERMISSIONS = {
+    developer: ["tester"]
+};
 
-    let usuariosCache = [];
-    let carregandoUsuarios = false;
-    let ultimaLista = null;
+let currentUser = null;
+let currentUserData = null;
+let rolePermissions = DEFAULT_PERMISSIONS;
 
-    let usuarioAtual = null;
-    let cargoAtual = null;
-    let permissoesCargo = { ...DEFAULT_PERMISSIONS };
+let unsubscribeUsers = null;
+let unsubscribePermissions = null;
+let unsubscribeCurrentUser = null;
 
-    let unsubscribeUsuario = null;
-    let unsubscribePermissoes = null;
+let editingUser = null;
 
-    let observer = null;
+/* =========================================================
+   UTILITÁRIOS
+========================================================= */
 
-    // ==================================================
-    // UTILITÁRIOS
-    // ==================================================
+const $ = selector => document.querySelector(selector);
 
-    function escapar(valor = "") {
+function escapeHTML(value = "") {
+    return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
 
-        return String(valor).replace(/[&<>"']/g, char => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        })[char]);
+function isAdmin() {
+    return ["admin", "sysops"].includes(currentUserData?.role);
+}
 
+function setMessage(message, type = "info") {
+    const element = $("[data-user-message]");
+
+    if (!element) {
+        console.log("[OMDA USER]", message);
+        return;
     }
 
-    function usuarioPodeGerenciar() {
+    element.textContent = message;
+    element.dataset.type = type;
+}
 
-        return ["admin", "sysops"].includes(cargoAtual);
+/* =========================================================
+   PERMISSÕES GLOBAIS
+========================================================= */
 
-    }
+function applyPermissions() {
+    const role = currentUserData?.role || null;
 
-    function obterPermissoesPadrao() {
+    document.querySelectorAll("[data-permission]").forEach(element => {
+        const permission = element.dataset.permission;
 
-        return {
-            developer: ["tester"]
-        };
+        const allowedRoles = rolePermissions[permission] || [];
 
-    }
-
-    // ==================================================
-    // SISTEMA DE PERMISSÕES HTML
-    // ==================================================
-
-    function aplicarPermissoesHTML() {
-
-        const autorizado = Boolean(
-            usuarioAtual &&
-            cargoAtual
+        const allowed = Boolean(
+            role && allowedRoles.includes(role)
         );
 
-        // Elementos com permissões específicas
-        document.querySelectorAll("[data-permission]").forEach(elemento => {
+        element.hidden = !allowed;
+    });
 
-            const permissao = elemento.dataset.permission;
+    document.querySelectorAll("[data-admin-only]").forEach(element => {
+        element.hidden = !isAdmin();
+    });
 
-            const cargosPermitidos =
-                permissoesCargo[permissao] || [];
+    document.querySelectorAll("[data-role]").forEach(element => {
+        const allowedRoles = element.dataset.role
+            .split(",")
+            .map(value => value.trim());
 
-            const permitido =
-                autorizado &&
-                cargosPermitidos.includes(cargoAtual);
+        element.hidden = !allowedRoles.includes(role);
+    });
+}
 
-            elemento.hidden = !permitido;
+/* =========================================================
+   OBSERVAR COMPONENTES DINÂMICOS
+========================================================= */
 
-        });
+const observer = new MutationObserver(() => {
+    applyPermissions();
+});
 
-        // Elementos exclusivos de administração
-        document.querySelectorAll("[data-admin-only]").forEach(elemento => {
+observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true
+});
 
-            elemento.hidden = !(
-                autorizado &&
-                usuarioPodeGerenciar()
-            );
+/* =========================================================
+   CARREGAR PERMISSÕES DO FIRESTORE
+========================================================= */
 
-        });
-
+function iniciarPermissoes() {
+    if (unsubscribePermissions) {
+        unsubscribePermissions();
     }
 
-    // ==================================================
-    // OBSERVAR PERMISSÕES EM TODAS AS PÁGINAS
-    // ==================================================
+    const permissionRef = doc(
+        db,
+        COLLECTION_USERS,
+        PERMISSION_DOC
+    );
 
-    function iniciarObservadorGlobal() {
+    unsubscribePermissions = onSnapshot(permissionRef, snapshot => {
+        if (snapshot.exists()) {
+            const data = snapshot.data();
 
-        if (observer || !document.body) return;
-
-        observer = new MutationObserver(() => {
-
-            aplicarPermissoesHTML();
-
-            inicializarCRUD();
-
-        });
-
-        observer.observe(document.body, {
-            childList: true,
-            subtree: true
-        });
-
-        aplicarPermissoesHTML();
-
-    }
-
-    // ==================================================
-    // AUTENTICAÇÃO E CARGO DO USUÁRIO
-    // ==================================================
-
-    function iniciarMonitoramentoUsuario(firebaseUser) {
-
-        if (unsubscribeUsuario) {
-            unsubscribeUsuario();
-            unsubscribeUsuario = null;
+            rolePermissions = {
+                ...DEFAULT_PERMISSIONS,
+                ...(data.permissions || {})
+            };
+        } else {
+            rolePermissions = DEFAULT_PERMISSIONS;
         }
 
-        if (unsubscribePermissoes) {
-            unsubscribePermissoes();
-            unsubscribePermissoes = null;
-        }
+        applyPermissions();
+        renderPermissionRoles();
 
-        usuarioAtual = null;
-        cargoAtual = null;
-        permissoesCargo = obterPermissoesPadrao();
+    }, error => {
+        console.error("Erro ao carregar permissões:", error);
+    });
+}
 
-        aplicarPermissoesHTML();
+/* =========================================================
+   SALVAR PERMISSÕES
+========================================================= */
 
-        if (!firebaseUser) return;
+async function salvarPermissoes() {
+    if (!isAdmin()) {
+        setMessage("Sem autorização.", "error");
+        return;
+    }
 
-        const usuarioRef = doc(
-            db,
-            COLLECTION,
-            firebaseUser.uid
-        );
+    const developerRoles = [
+        ...document.querySelectorAll(
+            '[data-role-permission="developer"]:checked'
+        )
+    ].map(input => input.value);
 
-        const permissoesRef = doc(
-            db,
-            COLLECTION,
-            CONFIG_ID
-        );
-
-        // Escuta o próprio documento do usuário
-        unsubscribeUsuario = onSnapshot(
-            usuarioRef,
-            snapshot => {
-
-                if (!snapshot.exists()) {
-
-                    usuarioAtual = null;
-                    cargoAtual = null;
-
-                    aplicarPermissoesHTML();
-                    return;
-
-                }
-
-                const dados = snapshot.data();
-
-                usuarioAtual = firebaseUser;
-                cargoAtual = dados.role || "user";
-
-                // Conta inativa não recebe permissões restritas
-                if (dados.active !== true) {
-                    usuarioAtual = null;
-                    cargoAtual = null;
-                }
-
-                aplicarPermissoesHTML();
-
+    try {
+        await setDoc(
+            doc(db, COLLECTION_USERS, PERMISSION_DOC),
+            {
+                permissions: {
+                    ...rolePermissions,
+                    developer: developerRoles
+                },
+                updatedAt: serverTimestamp(),
+                updatedBy: currentUser.uid
             },
-            error => {
-
-                console.error(
-                    "OMDA: erro ao monitorar usuário:",
-                    error
-                );
-
-                usuarioAtual = null;
-                cargoAtual = null;
-
-                aplicarPermissoesHTML();
-
-            }
+            { merge: true }
         );
 
-        // Escuta a configuração global de permissões
-        unsubscribePermissoes = onSnapshot(
-            permissoesRef,
-            snapshot => {
+        setMessage("Permissões atualizadas.", "success");
 
-                if (!snapshot.exists()) {
+    } catch (error) {
+        console.error(error);
+        setMessage("Erro ao salvar permissões.", "error");
+    }
+}
 
-                    permissoesCargo = obterPermissoesPadrao();
+/* =========================================================
+   RENDERIZAR CONFIGURAÇÃO DE ROLES
+========================================================= */
 
-                } else {
+function renderPermissionRoles() {
+    const container = $("[data-permission-roles]");
 
-                    const dados = snapshot.data();
+    if (!container) return;
 
-                    permissoesCargo = {
-                        ...obterPermissoesPadrao(),
-                        ...(dados.permissions || {})
-                    };
+    container.innerHTML = ROLES.map(role => `
+        <label class="flex items-center gap-2">
+            <input
+                type="checkbox"
+                value="${role}"
+                data-role-permission="developer"
+                ${rolePermissions.developer?.includes(role) ? "checked" : ""}
+            >
+            <span>${role}</span>
+        </label>
+    `).join("");
+}
 
-                    // Garante que developer seja sempre um array
-                    if (!Array.isArray(permissoesCargo.developer)) {
-                        permissoesCargo.developer = ["tester"];
-                    }
+/* =========================================================
+   LISTAR USUÁRIOS
+========================================================= */
 
-                }
+async function carregarUsuarios() {
+    const list = $("#usersList");
 
-                aplicarPermissoesHTML();
+    if (!list || !isAdmin()) return;
 
-                carregarConfiguracaoPermissoes();
-
-            },
-            error => {
-
-                console.error(
-                    "OMDA: erro ao carregar permissões:",
-                    error
-                );
-
-                permissoesCargo = obterPermissoesPadrao();
-
-                aplicarPermissoesHTML();
-
-            }
+    try {
+        const snapshot = await getDocs(
+            collection(db, COLLECTION_USERS)
         );
 
-    }
+        list.innerHTML = "";
 
-    // ==================================================
-    // CRUD — CARREGAR USUÁRIOS
-    // ==================================================
+        snapshot.forEach(userDoc => {
+            if (userDoc.id === PERMISSION_DOC) return;
 
-    async function carregarUsuarios() {
+            const user = userDoc.data();
+            const uid = userDoc.id;
 
-        const usersList = document.getElementById("usersList");
+            const active = user.active === true;
 
-        if (!usersList || carregandoUsuarios) return;
+            list.insertAdjacentHTML("beforeend", `
+                <tr data-user-uid="${escapeHTML(uid)}">
+                    <td>${escapeHTML(user.name || "Sem nome")}</td>
 
-        carregandoUsuarios = true;
+                    <td>${escapeHTML(user.email || "-")}</td>
 
-        usersList.innerHTML = `
-            <tr>
-                <td colspan="6" class="p-6 text-center text-zinc-400">
-                    Carregando usuários...
-                </td>
-            </tr>
-        `;
+                    <td>${escapeHTML(user.role || "user")}</td>
 
-        try {
+                    <td>${Number(user.downloads || 0)}</td>
 
-            const snapshot = await getDocs(
-                collection(db, COLLECTION)
-            );
-
-            usuariosCache = snapshot.docs
-
-                // Ignora o documento de configuração
-                .filter(item => item.id !== CONFIG_ID)
-
-                .map(item => ({
-                    ...item.data(),
-                    documentId: item.id
-                }));
-
-            usuariosCache.sort((a, b) => {
-
-                const dataA = a.createdAt?.toMillis?.() || 0;
-                const dataB = b.createdAt?.toMillis?.() || 0;
-
-                return dataB - dataA;
-
-            });
-
-            renderizarUsuarios();
-
-        } catch (error) {
-
-            console.error(
-                "OMDA: erro ao carregar usuários:",
-                error
-            );
-
-            usersList.innerHTML = `
-                <tr>
-                    <td colspan="6" class="p-6 text-center text-red-400">
-                        Erro ao carregar usuários.
-                    </td>
-                </tr>
-            `;
-
-        } finally {
-
-            carregandoUsuarios = false;
-
-        }
-
-    }
-
-    // ==================================================
-    // CRUD — RENDERIZAR
-    // ==================================================
-
-    function renderizarUsuarios() {
-
-        const usersList = document.getElementById("usersList");
-
-        if (!usersList) return;
-
-        if (!usuariosCache.length) {
-
-            usersList.innerHTML = `
-                <tr>
-                    <td colspan="6" class="p-6 text-center text-zinc-400">
-                        Nenhum usuário encontrado.
-                    </td>
-                </tr>
-            `;
-
-            return;
-
-        }
-
-        usersList.innerHTML = usuariosCache.map(user => {
-
-            const nome = user.name || user.email || "Usuário";
-            const inicial = escapar(nome.charAt(0).toUpperCase());
-            const ativo = user.active === true;
-
-            return `
-                <tr class="hover:bg-white/5 transition">
-
-                    <td class="px-6 py-4">
-                        <div class="flex items-center gap-3">
-
-                            ${
-                                user.photoURL
-                                ? `
-                                    <img
-                                        src="${escapar(user.photoURL)}"
-                                        class="w-10 h-10 rounded-xl object-cover"
-                                        alt=""
-                                    >
-                                `
-                                : `
-                                    <div class="w-10 h-10 rounded-xl bg-[#5864be] text-white flex items-center justify-center font-semibold">
-                                        ${inicial}
-                                    </div>
-                                `
-                            }
-
-                            <span class="font-medium">
-                                ${escapar(nome)}
-                            </span>
-
-                        </div>
-                    </td>
-
-                    <td class="px-6 py-4 text-zinc-400">
-                        ${escapar(user.email || "—")}
-                    </td>
-
-                    <td class="px-6 py-4">
-                        ${escapar(user.role || "user")}
-                    </td>
-
-                    <td class="px-6 py-4">
-                        ${escapar(String(user.downloads ?? 0))}
-                    </td>
-
-                    <td class="px-6 py-4">
-                        <span class="px-3 py-1 rounded-full text-xs ${
-                            ativo
-                                ? "bg-green-500/20 text-green-400"
-                                : "bg-red-500/20 text-red-400"
-                        }">
-                            ${ativo ? "Ativo" : "Inativo"}
+                    <td>
+                        <span class="${active ? "text-green-500" : "text-red-500"}">
+                            ${active ? "Ativo" : "Inativo"}
                         </span>
                     </td>
 
-                    <td class="px-6 py-4">
-                        <div class="flex justify-end gap-2">
+                    <td>
+                        <button
+                            type="button"
+                            data-edit-user="${escapeHTML(uid)}"
+                        >
+                            Editar
+                        </button>
 
-                            <button
-                                type="button"
-                                data-edit-user="${escapar(user.documentId)}"
-                                class="px-3 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600">
-                                Editar
-                            </button>
-
-                            <button
-                                type="button"
-                                data-toggle-user="${escapar(user.documentId)}"
-                                class="px-3 py-2 rounded-lg ${
-                                    ativo
-                                        ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                                        : "bg-green-500/20 text-green-400 hover:bg-green-500/30"
-                                }">
-                                ${ativo ? "Banir" : "Ativar"}
-                            </button>
-
-                        </div>
+                        <button
+                            type="button"
+                            data-toggle-user="${escapeHTML(uid)}"
+                            data-active="${active}"
+                        >
+                            ${active ? "Desativar" : "Ativar"}
+                        </button>
                     </td>
-
                 </tr>
-            `;
-
-        }).join("");
-
-        window.lucide?.createIcons();
-
-    }
-
-    // ==================================================
-    // CRUD — EVENTOS DA LISTA
-    // ==================================================
-
-    function configurarEventosUsuarios() {
-
-        const usersList = document.getElementById("usersList");
-
-        if (!usersList || usersList.dataset.eventsReady === "true") {
-            return;
-        }
-
-        usersList.dataset.eventsReady = "true";
-
-        usersList.addEventListener("click", event => {
-
-            const editar = event.target.closest("[data-edit-user]");
-            const toggle = event.target.closest("[data-toggle-user]");
-
-            if (editar) {
-                abrirEdicaoUsuario(editar.dataset.editUser);
-            }
-
-            if (toggle) {
-                alternarStatusUsuario(toggle.dataset.toggleUser);
-            }
-
+            `);
         });
 
+    } catch (error) {
+        console.error("Erro ao listar usuários:", error);
+        setMessage("Não foi possível carregar os usuários.", "error");
     }
+}
 
-    // ==================================================
-    // CRUD — ABRIR EDIÇÃO
-    // ==================================================
+/* =========================================================
+   ABRIR EDIÇÃO
+========================================================= */
 
-    function abrirEdicaoUsuario(documentId) {
-
-        if (!usuarioPodeGerenciar()) {
-            alert("Você não tem permissão para editar usuários.");
-            return;
-        }
-
-        const user = usuariosCache.find(
-            item => item.documentId === documentId
+async function editarUsuario(uid) {
+    try {
+        const snapshot = await getDoc(
+            doc(db, COLLECTION_USERS, uid)
         );
 
-        if (!user) return;
+        if (!snapshot.exists()) return;
 
-        const modal = document.getElementById("userEditModal");
+        const user = snapshot.data();
 
-        if (!modal) {
-            console.error("OMDA: modal não encontrado.");
-            return;
+        editingUser = uid;
+
+        $("#editUserUid").value = uid;
+        $("#editUserName").value = user.name || "";
+        $("#editUserEmail").value = user.email || "";
+        $("#editUserRole").value = user.role || "user";
+        $("#editUserActive").checked = user.active === true;
+
+        const modal = $("#userEditModal");
+
+        if (modal) {
+            modal.hidden = false;
+            modal.classList.remove("hidden");
         }
 
-        const campoUid = document.getElementById("editUserUid");
-        const campoNome = document.getElementById("editUserName");
-        const campoEmail = document.getElementById("editUserEmail");
-        const campoRole = document.getElementById("editUserRole");
-        const campoActive = document.getElementById("editUserActive");
+    } catch (error) {
+        console.error("Erro ao abrir usuário:", error);
+    }
+}
 
-        if (
-            !campoUid ||
-            !campoNome ||
-            !campoEmail ||
-            !campoRole ||
-            !campoActive
-        ) {
-            console.error("OMDA: campos do modal não encontrados.");
-            return;
-        }
+/* =========================================================
+   SALVAR EDIÇÃO
+========================================================= */
 
-        campoUid.value = documentId;
-        campoNome.value = user.name || "";
-        campoEmail.value = user.email || "";
+async function salvarUsuario() {
+    if (!isAdmin() || !editingUser) return;
 
-        // Compatibilidade com cargos antigos
-        if (!Array.from(campoRole.options).some(option => option.value === (user.role || "user"))) {
-            const option = document.createElement("option");
-            option.value = user.role;
-            option.textContent = user.role;
-            campoRole.appendChild(option);
-        }
+    const uid = editingUser;
 
-        campoRole.value = user.role || "user";
-        campoActive.checked = user.active === true;
+    const name = $("#editUserName")?.value.trim();
+    const email = $("#editUserEmail")?.value.trim();
+    const role = $("#editUserRole")?.value;
+    const active = $("#editUserActive")?.checked;
 
-        modal.classList.remove("hidden");
-        modal.classList.add("flex");
-
-        window.lucide?.createIcons();
-
+    if (!name || !email || !ROLES.includes(role)) {
+        setMessage("Verifique os dados do usuário.", "error");
+        return;
     }
 
-    // ==================================================
-    // CRUD — MODAL
-    // ==================================================
-
-    function configurarModal() {
-
-        const modal = document.getElementById("userEditModal");
-        const form = document.getElementById("userEditForm");
-
-        if (!modal || !form || modal.dataset.eventsReady === "true") {
-            return;
-        }
-
-        modal.dataset.eventsReady = "true";
-
-        document.getElementById("closeUserModal")
-            ?.addEventListener("click", fecharModal);
-
-        document.getElementById("cancelUserEdit")
-            ?.addEventListener("click", fecharModal);
-
-        modal.addEventListener("click", event => {
-
-            if (event.target === modal) {
-                fecharModal();
+    try {
+        await updateDoc(
+            doc(db, COLLECTION_USERS, uid),
+            {
+                name,
+                email,
+                role,
+                active
             }
+        );
 
-        });
+        fecharModal();
+        await carregarUsuarios();
 
-        form.addEventListener("submit", salvarUsuario);
+        setMessage("Usuário atualizado.", "success");
 
-        document.addEventListener("keydown", event => {
-
-            if (event.key === "Escape") {
-                fecharModal();
-            }
-
-        });
-
+    } catch (error) {
+        console.error("Erro ao salvar usuário:", error);
+        setMessage("Erro ao atualizar usuário.", "error");
     }
+}
 
-    function fecharModal() {
+/* =========================================================
+   ATIVAR / DESATIVAR
+========================================================= */
 
-        const modal = document.getElementById("userEditModal");
+async function alternarUsuario(uid, active) {
+    if (!isAdmin()) return;
 
-        if (!modal) return;
+    try {
+        await updateDoc(
+            doc(db, COLLECTION_USERS, uid),
+            {
+                active: !active
+            }
+        );
 
+        await carregarUsuarios();
+
+    } catch (error) {
+        console.error("Erro ao alterar usuário:", error);
+        setMessage("Erro ao alterar status.", "error");
+    }
+}
+
+/* =========================================================
+   FECHAR MODAL
+========================================================= */
+
+function fecharModal() {
+    const modal = $("#userEditModal");
+
+    if (modal) {
+        modal.hidden = true;
         modal.classList.add("hidden");
-        modal.classList.remove("flex");
-
     }
 
-    // ==================================================
-    // CRUD — SALVAR USUÁRIO
-    // ==================================================
+    editingUser = null;
+}
 
-    async function salvarUsuario(event) {
+/* =========================================================
+   EVENTOS
+========================================================= */
 
-        event.preventDefault();
+document.addEventListener("click", event => {
+    const editButton = event.target.closest("[data-edit-user]");
 
-        if (!usuarioPodeGerenciar()) {
-            alert("Você não tem permissão para editar usuários.");
-            return;
-        }
-
-        const button = document.getElementById("saveUserEdit");
-        const documentId = document.getElementById("editUserUid").value;
-
-        if (!documentId || !button) return;
-
-        const nome = document.getElementById("editUserName").value.trim();
-        const email = document.getElementById("editUserEmail").value.trim();
-        const role = document.getElementById("editUserRole").value;
-        const active = document.getElementById("editUserActive").checked;
-
-        if (!nome || !email) {
-            alert("Preencha o nome e o email.");
-            return;
-        }
-
-        const textoOriginal = button.textContent;
-
-        button.disabled = true;
-        button.textContent = "Salvando...";
-
-        try {
-
-            await updateDoc(
-                doc(db, COLLECTION, documentId),
-                {
-                    name: nome,
-                    email: email,
-                    role,
-                    active
-                }
-            );
-
-            fecharModal();
-
-            await carregarUsuarios();
-
-        } catch (error) {
-
-            console.error("OMDA: erro ao atualizar usuário:", error);
-            alert("Não foi possível atualizar o usuário.");
-
-        } finally {
-
-            button.disabled = false;
-            button.textContent = textoOriginal;
-
-        }
-
+    if (editButton) {
+        editarUsuario(editButton.dataset.editUser);
+        return;
     }
 
-    // ==================================================
-    // CRUD — BANIR / REATIVAR
-    // ==================================================
+    const toggleButton = event.target.closest("[data-toggle-user]");
 
-    async function alternarStatusUsuario(documentId) {
-
-        if (!usuarioPodeGerenciar()) {
-            alert("Você não tem permissão para alterar usuários.");
-            return;
-        }
-
-        const user = usuariosCache.find(
-            item => item.documentId === documentId
+    if (toggleButton) {
+        alternarUsuario(
+            toggleButton.dataset.toggleUser,
+            toggleButton.dataset.active === "true"
         );
-
-        if (!user) return;
-
-        const novoStatus = user.active !== true;
-
-        const confirmacao = confirm(
-            novoStatus
-                ? `Deseja reativar ${user.name || "este usuário"}?`
-                : `Deseja banir ${user.name || "este usuário"}?`
-        );
-
-        if (!confirmacao) return;
-
-        try {
-
-            await updateDoc(
-                doc(db, COLLECTION, documentId),
-                {
-                    active: novoStatus
-                }
-            );
-
-            await carregarUsuarios();
-
-        } catch (error) {
-
-            console.error("OMDA: erro ao alterar status:", error);
-            alert("Não foi possível alterar o status do usuário.");
-
-        }
-
+        return;
     }
 
-    // ==================================================
-    // PERMISSÕES — CARREGAR CONFIGURAÇÃO NO PAINEL
-    // ==================================================
-
-    function carregarConfiguracaoPermissoes() {
-
-        const controles = document.querySelectorAll(
-            "[data-role-developer]"
-        );
-
-        if (!controles.length) return;
-
-        const cargosPermitidos = Array.isArray(
-            permissoesCargo.developer
-        )
-            ? permissoesCargo.developer
-            : ["tester"];
-
-        controles.forEach(input => {
-
-            input.checked = cargosPermitidos.includes(
-                input.dataset.roleDeveloper
-            );
-
-        });
-
+    if (
+        event.target.closest("#closeUserModal") ||
+        event.target.closest("#cancelUserEdit")
+    ) {
+        fecharModal();
     }
 
-    // ==================================================
-    // PERMISSÕES — SALVAR CONFIGURAÇÃO
-    // ==================================================
-
-    async function salvarPermissoesCargo() {
-
-        if (!usuarioPodeGerenciar()) {
-            alert("Você não tem permissão para alterar permissões.");
-            return;
-        }
-
-        const button = document.getElementById(
-            "saveRolePermissions"
-        );
-
-        if (!button) return;
-
-        const cargosPermitidos = Array.from(
-            document.querySelectorAll("[data-role-developer]:checked")
-        ).map(input => input.dataset.roleDeveloper);
-
-        const textoOriginal = button.textContent;
-
-        button.disabled = true;
-        button.textContent = "Salvando...";
-
-        try {
-
-            const configRef = doc(
-                db,
-                COLLECTION,
-                CONFIG_ID
-            );
-
-            const novasPermissoes = {
-                developer: cargosPermitidos
-            };
-
-            await setDoc(
-                configRef,
-                {
-                    permissions: novasPermissoes,
-                    updatedAt: serverTimestamp(),
-                    updatedBy: usuarioAtual.uid
-                },
-                {
-                    merge: true
-                }
-            );
-
-            permissoesCargo = {
-                ...permissoesCargo,
-                ...novasPermissoes
-            };
-
-            aplicarPermissoesHTML();
-
-            alert("Permissões atualizadas.");
-
-        } catch (error) {
-
-            console.error(
-                "OMDA: erro ao salvar permissões:",
-                error
-            );
-
-            alert("Não foi possível salvar as permissões.");
-
-        } finally {
-
-            button.disabled = false;
-            button.textContent = textoOriginal;
-
-        }
-
+    if (event.target.closest("#saveUserEdit")) {
+        salvarUsuario();
     }
 
-    function configurarEventosPermissoes() {
-
-        const button = document.getElementById(
-            "saveRolePermissions"
-        );
-
-        if (!button || button.dataset.eventsReady === "true") {
-            return;
-        }
-
-        button.dataset.eventsReady = "true";
-
-        button.addEventListener(
-            "click",
-            salvarPermissoesCargo
-        );
-
-        carregarConfiguracaoPermissoes();
-
+    if (event.target.closest("[data-save-permissions]")) {
+        salvarPermissoes();
     }
 
-    // ==================================================
-    // INICIALIZAÇÃO DO CRUD
-    // ==================================================
+    if (event.target.closest("[data-reload-users]")) {
+        carregarUsuarios();
+    }
+});
 
-    function inicializarCRUD() {
+/* =========================================================
+   AUTENTICAÇÃO
+========================================================= */
 
-        const usersList = document.getElementById("usersList");
+function iniciarUsuario(uid) {
+    if (unsubscribeCurrentUser) {
+        unsubscribeCurrentUser();
+    }
 
-        if (usersList) {
-
-            if (usersList !== ultimaLista) {
-
-                ultimaLista = usersList;
-
-                configurarEventosUsuarios();
-                carregarUsuarios();
-
-            } else {
-
-                configurarEventosUsuarios();
-
+    unsubscribeCurrentUser = onSnapshot(
+        doc(db, COLLECTION_USERS, uid),
+        snapshot => {
+            if (!snapshot.exists()) {
+                currentUserData = null;
+                applyPermissions();
+                return;
             }
 
-            configurarModal();
+            currentUserData = snapshot.data();
 
-        } else {
+            iniciarPermissoes();
+            applyPermissions();
 
-            ultimaLista = null;
+            if (isAdmin()) {
+                carregarUsuarios();
+            }
 
+        },
+        error => {
+            console.error("Erro ao carregar perfil:", error);
+        }
+    );
+}
+
+/* =========================================================
+   INICIALIZAÇÃO
+========================================================= */
+
+onAuthStateChanged(auth, user => {
+    currentUser = user;
+
+    if (!user) {
+        currentUserData = null;
+
+        if (unsubscribeCurrentUser) {
+            unsubscribeCurrentUser();
+            unsubscribeCurrentUser = null;
         }
 
-        configurarEventosPermissoes();
+        if (unsubscribePermissions) {
+            unsubscribePermissions();
+            unsubscribePermissions = null;
+        }
 
+        applyPermissions();
+        return;
     }
 
-    // ==================================================
-    // INICIALIZAÇÃO GERAL
-    // ==================================================
+    iniciarUsuario(user.uid);
+});
 
-    function iniciar() {
+/* =========================================================
+   EXPORTAR FUNÇÕES
+========================================================= */
 
-        iniciarObservadorGlobal();
+window.OMDAUsers = {
+    carregarUsuarios,
+    editarUsuario,
+    salvarUsuario,
+    salvarPermissoes,
+    fecharModal,
+    applyPermissions
+};
 
-        inicializarCRUD();
-
-        onAuthStateChanged(auth, firebaseUser => {
-
-            iniciarMonitoramentoUsuario(firebaseUser);
-
-        });
-
-        console.log(
-            "OMDA: Users CRUD e permissões independentes iniciados."
-        );
-
-    }
-
-    // ==================================================
-    // API GLOBAL
-    // ==================================================
-
-    window.UsersCRUD = {
-        carregar: carregarUsuarios,
-        editar: abrirEdicaoUsuario,
-        status: alternarStatusUsuario,
-        fechar: fecharModal,
-        aplicarPermissoes: aplicarPermissoesHTML
-    };
-
-    // Compatibilidade com chamada antiga
-    window.carregarUsuarios = carregarUsuarios;
-
-    if (document.readyState === "loading") {
-
-        document.addEventListener("DOMContentLoaded", iniciar, {
-            once: true
-        });
-
-    } else {
-
-        iniciar();
-
-    }
-
-})();
+console.log("[OMDA] User Service iniciado.");
