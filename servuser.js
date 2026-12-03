@@ -50,7 +50,7 @@ const db = getFirestore(firebaseApp);
 ========================================================= */
 
 const COLLECTION_USERS = "users";
-const PERMISSION_DOC = "__role_permissions__";
+const PERMISSION_DOC = "role_permissions";
 
 const ROLES = [
     "user",
